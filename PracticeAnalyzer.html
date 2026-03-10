@@ -1,0 +1,1894 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Diving Analytics Dashboard</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.9.1/chart.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-date-fns/2.0.0/chartjs-adapter-date-fns.bundle.min.js"></script>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: #0b2341; min-height: 100vh; color: #333; }
+        .container { max-width: 1400px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; margin-bottom: 30px; color: white; }
+        .header h1 { font-size: 2.5em; margin-bottom: 10px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); }
+        .upload-section { background: white; padding: 30px; border-radius: 15px; box-shadow: 0 10px 30px rgba(0,0,0,0.2); margin-bottom: 30px; border: 3px solid #e86100; }
+        .file-upload { border: 3px dashed #0b2341; padding: 40px; text-align: center; border-radius: 10px; transition: all 0.3s ease; cursor: pointer; }
+        .file-upload:hover { border-color: #e86100; background: rgba(232, 97, 0, 0.05); }
+        .file-upload.dragover { border-color: #e86100; background: rgba(232, 97, 0, 0.1); transform: scale(1.02); }
+        .file-input { display: none; }
+        .upload-btn { background: #0b2341; color: white; padding: 12px 24px; border: 2px solid #e86100; border-radius: 25px; cursor: pointer; font-size: 16px; transition: all 0.3s ease; margin: 5px; }
+        .upload-btn:hover { background: #e86100; border-color: #0b2341; transform: translateY(-2px); box-shadow: 0 5px 15px rgba(232, 97, 0, 0.4); }
+        .upload-btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none; background: #6c757d; border-color: #6c757d; }
+        .file-status { margin-top: 10px; font-size: 14px; color: #555; font-style: italic; }
+        .error-message { color: white; padding: 15px; border-radius: 10px; margin: 10px 0; display: none; }
+        .error-message.error { background: #cc4e0b; border: 2px solid #e86100; }
+        .error-message.success { background: #0093d2; border: 2px solid #4e8020; }
+        .error-message.info { background: #0093d2; border: 2px solid #0b2341; }
+        .loading { display: none; text-align: center; padding: 20px; color: #0b2341; }
+        .spinner { border: 4px solid #f3f3f3; border-top: 4px solid #0b2341; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; margin: 0 auto 10px; }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        .sample-data-section { background: #f8f9fa; padding: 20px; border-radius: 10px; margin-top: 20px; border-left: 4px solid #e86100; }
+        .test-btn { background: #0093d2; color: white; border: 2px solid #0b2341; padding: 10px 20px; border-radius: 5px; cursor: pointer; margin: 10px 5px; transition: all 0.3s ease; }
+        .test-btn:hover { background: #0b2341; border-color: #e86100; }
+        .test-btn:disabled { opacity: 0.6; cursor: not-allowed; background: #6c757d; border-color: #6c757d; }
+        .data-info { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); margin-bottom: 20px; display: none; border: 2px solid #e86100; }
+        .filter-section { margin-top: 20px; padding-top: 20px; border-top: 2px solid #e86100; }
+        .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin: 15px 0; }
+        .filter-item { display: flex; flex-direction: column; }
+        .filter-item label { margin-bottom: 5px; font-weight: 500; color: #0b2341; }
+        .filter-item select, .filter-item input { padding: 8px 12px; border: 2px solid #0b2341; border-radius: 5px; font-size: 14px; transition: border-color 0.3s ease; }
+        .filter-item select:focus, .filter-item input:focus { outline: none; border-color: #e86100; }
+        .charts-container { display: flex; flex-direction: column; gap: 20px; margin-top: 20px; }
+        .chart-card { background: white; padding: 20px; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); border: 2px solid #e86100; }
+        .chart-title { font-size: 1.4em; margin-bottom: 15px; color: #0b2341; text-align: left; font-weight: 600; display:flex; justify-content: space-between; flex-wrap: wrap; }
+        .controls { display:flex; gap:10px; flex-wrap: wrap; align-items:center; }
+        .table-container { max-height: 400px; overflow-y: auto; border: 2px solid #0b2341; border-radius: 8px; margin-top: 15px; }
+        .data-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        .data-table th { background: #0b2341; color: white; padding: 12px 8px; text-align: left; position: sticky; top: 0; z-index: 10; border-bottom: 3px solid #e86100; }
+        .data-table td { padding: 10px 8px; border-bottom: 1px solid #eee; }
+        .data-table tr:hover { background: rgba(232, 97, 0, 0.1); }
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 20px; }
+        .stat-item { background: #f8f9fa; padding: 15px; border-radius: 8px; text-align: center; border-left: 4px solid #e86100; border-top: 2px solid #0b2341; }
+        .stat-value { font-size: 1.8em; font-weight: bold; color: #0b2341; }
+        .stat-label { color: #666; margin-top: 5px; }
+        .data-cleaning-info { background: #fff3e0; border: 2px solid #e86100; border-radius: 5px; padding: 10px; margin: 10px 0; font-size: 14px; color: #0b2341; }
+        
+        /* Tab Navigation Styles */
+        .tab-navigation { background: white; padding: 0; border-radius: 15px; box-shadow: 0 5px 20px rgba(0,0,0,0.1); margin-bottom: 20px; overflow: hidden; display: none; border: 3px solid #e86100; }
+        .tab-buttons { display: flex; flex-wrap: wrap; background: #f8f9fa; border-bottom: 3px solid #0b2341; }
+        .tab-button { flex: 1; min-width: 150px; padding: 15px 20px; background: transparent; border: none; cursor: pointer; font-size: 14px; font-weight: 500; color: #0b2341; transition: all 0.3s ease; border-bottom: 3px solid transparent; }
+        .tab-button:hover { background: rgba(232, 97, 0, 0.1); color: #e86100; }
+        .tab-button.active { background: white; color: #e86100; border-bottom: 3px solid #e86100; font-weight: 600; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .page-header { padding: 20px; background: #0b2341; color: white; border-radius: 10px; margin-bottom: 20px; border: 3px solid #e86100; }
+        .page-header h2 { margin: 0 0 10px 0; font-size: 1.8em; }
+        .page-header p { margin: 0; opacity: 0.9; font-size: 14px; }
+        
+        /* Filter Reset Button Styles */
+        .reset-filters-btn { background: #e86100; color: white; border: 2px solid #0b2341; padding: 8px 16px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: bold; transition: all 0.3s ease; white-space: nowrap; }
+        .reset-filters-btn:hover { background: #0b2341; border-color: #e86100; transform: scale(1.05); }
+        .reset-filters-btn:active { transform: scale(0.98); }
+        .reset-icon { font-size: 16px; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>Advanced Diving Analytics Dashboard</h1>
+        <p>Upload your diving data to generate comprehensive performance analytics</p>
+    </div>
+
+    <div class="upload-section">
+        <div class="file-upload" id="fileUpload">
+            <h3>Upload Your Dive Data</h3>
+            <p>Drag & drop your file here or use the button below.</p>
+            <p style="font-size: 14px; color: #666; margin-top: 10px;">Supported formats: Excel (.xlsx, .xls) and CSV (.csv)</p>
+
+            <input type="file" id="fileInput" class="file-input" accept=".xlsx,.xls,.csv">
+            <button class="upload-btn" id="chooseFileBtn">Choose File</button>
+
+            <div class="file-status" id="fileStatus">No file selected</div>
+            <button class="upload-btn" id="resetFileBtn" style="display:none; background:#dc3545;">Clear File</button>
+        </div>
+
+        <div class="error-message" id="errorMessage"></div>
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Processing your data...</p>
+        </div>
+
+        <div class="sample-data-section">
+            <h4>Test the Upload Feature</h4>
+            <p style="margin-bottom: 15px;">Use sample data to test the application functionality:</p>
+            <button class="test-btn" id="testCsvBtn">Test with Sample CSV Data</button>
+            <button class="test-btn" id="testExcelBtn">Test with Sample Excel Data</button>
+        </div>
+    </div>
+
+    <div class="data-info" id="dataInfo">
+        <h3>Data Summary</h3>
+        <div class="data-cleaning-info" id="dataCleaningInfo" style="display: none;"></div>
+        <div class="stats-grid" id="statsGrid"></div>
+        
+        <div class="filter-section">
+            <h4>Main Filters</h4>
+            <div class="filter-grid">
+                <div class="filter-item">
+                    <label for="nameFilter">Select Diver:</label>
+                    <select id="nameFilter"><option value="">Select a Diver</option></select>
+                </div>
+            </div>
+        </div>
+
+        <div class="table-container" id="dataPreview">
+            <table class="data-table" id="previewTable">
+                <thead id="tableHead"></thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- Tab Navigation -->
+    <div class="tab-navigation" id="tabNavigation">
+        <div class="tab-buttons">
+            <button class="tab-button active" data-tab="overview">Overview</button>
+            <button class="tab-button" data-tab="top-bottom">Top & Bottom Dives</button>
+            <button class="tab-button" data-tab="averages">Averages by Dive</button>
+            <button class="tab-button" data-tab="distribution">Score Distribution</button>
+            <button class="tab-button" data-tab="efficiency">Efficiency Analysis</button>
+            <button class="tab-button" data-tab="roi">ROI Analysis</button>
+            <button class="tab-button" data-tab="sweet-spot">Cost/Benefit Analysis</button>
+        </div>
+    </div>
+
+    <!-- Tab Content Containers -->
+    <div id="tabContents">
+        <div class="tab-content active" id="tab-overview"></div>
+        <div class="tab-content" id="tab-top-bottom"></div>
+        <div class="tab-content" id="tab-averages"></div>
+        <div class="tab-content" id="tab-distribution"></div>
+        <div class="tab-content" id="tab-efficiency"></div>
+        <div class="tab-content" id="tab-roi"></div>
+        <div class="tab-content" id="tab-sweet-spot"></div>
+    </div>
+
+    <div class="charts-container" id="chartsContainer" style="display: none;"></div>
+</div>
+
+<script>
+// Uses Dive_app_No62_rev1.html
+
+let rawData = [];
+let selectedDiver = null;
+let isProcessing = false;
+
+
+// ===== EMBEDDED MULTIPLIER DATA =====
+// This data is embedded from MultiplerFormattingCSV.csv
+// Structure: multiplierData[apparatusHeight][apparatusType][diveNumber] = multiplier
+const multiplierData = {
+    "1M": {
+        "Springboard": {"101A":1.4,"101B":1.3,"101C":1.2,"102A":1.6,"102B":1.5,"102C":1.4,"103A":2,"103B":1.7,"103C":1.6,"104A":2.6,"104B":2.3,"104C":2.2,"105B":2.6,"105C":2.4,"106B":3.2,"106C":2.9,"107B":3.3,"107C":3,"108C":4,"109C":4.3,"112B":1.7,"112C":1.6,"113B":1.9,"113C":1.8,"201A":1.7,"201B":1.6,"201C":1.5,"202A":1.7,"202B":1.6,"202C":1.5,"203A":2.5,"203B":2.3,"203C":2,"204B":2.5,"204C":2.2,"205B":3.2,"205C":3,"206B":3.2,"206C":2.9,"212B":1.7,"212C":1.6,"301A":1.8,"301B":1.7,"301C":1.6,"302A":1.8,"302B":1.7,"302C":1.6,"303A":2.7,"303B":2.4,"303C":2.1,"304A":2.9,"304B":2.6,"304C":2.3,"305B":3.2,"305C":3,"306B":3.3,"306C":3,"312B":1.8,"312C":1.7,"313B":2.6,"313C":2.3,"401A":1.8,"401B":1.5,"401C":1.4,"402A":2,"402B":1.7,"402C":1.6,"403B":2.4,"403C":2.2,"404B":3,"404C":2.8,"405B":3.4,"405C":3.1,"412B":2.1,"412C":2,"413C":2.6,"413D":2.4,"5111A":1.8,"5111B":1.7,"5111C":1.6,"5121D":1.7,"5122D":1.9,"5124D":2.3,"5126D":2.8,"5131D":2,"5132D":2.2,"5134D":2.6,"5136D":3.1,"5138D":3.5,"5151B":3,"5151C":2.8,"5152B":3.2,"5152C":3,"5154B":3.6,"5154C":3.4,"5156A":2,"5156B":3,"5211A":1.8,"5211B":1.7,"5211C":1.6,"5221D":1.7,"5222D":1.9,"5223D":2.3,"5225D":2.7,"5227D":3.2,"5231D":2.1,"5233D":2.5,"5235D":2.9,"5251B":2.9,"5251C":2.7,"5253A":2,"5253B":1,"5311A":1.9,"5311B":1.8,"5311C":1.7,"5321D":1.8,"5322D":2,"5323D":2.4,"5325D":2.8,"5331D":2.2,"5333D":2.6,"5335D":3,"5337D":3.6,"5351B":2.9,"5351C":2.7,"5353B":3.5,"5353C":3.3,"5355B":3.9,"5355C":3.7,"5411A":2,"5411B":1.7,"5411C":1.6,"5412A":2.2,"5412B":1.9,"5412C":1.8,"5421D":1.9,"5422D":2.1,"5432D":2.7,"5434D":3.1}
+    },
+    "3M": {
+        "Springboard": {"101A":1.6,"101B":1.5,"101C":1.4,"102A":1.7,"102B":1.6,"102C":1.5,"103A":1.9,"103B":1.6,"103C":1.5,"104A":2.4,"104B":2.1,"104C":2,"105A":2.8,"105B":2.4,"105C":2.2,"106B":2.8,"106C":2.5,"107B":3.1,"107C":2.8,"108B":3.8,"108C":3.4,"109B":4.2,"109C":3.8,"112B":1.8,"112C":1.7,"113B":1.8,"113C":1.7,"115B":2.7,"115C":2.5,"201A":1.9,"201B":1.8,"201C":1.7,"202A":1.8,"202B":1.7,"202C":1.6,"203A":2.4,"203B":2.2,"203C":1.9,"204A":2.5,"204B":2.3,"204C":2,"205B":3,"205C":2.8,"206B":2.8,"206C":2.5,"207B":3.9,"207C":3.6,"208B":3.7,"208C":3.4,"209B":4.8,"209C":4.5,"212B":1.8,"212C":1.7,"215B":3.3,"215C":3.1,"301A":2,"301B":1.9,"301C":1.8,"302A":1.9,"302B":1.8,"302C":1.7,"303A":2.6,"303B":2.3,"303C":2,"304A":2.7,"304B":2.4,"304C":2.1,"305A":3.4,"305B":3,"305C":2.8,"306B":2.9,"306C":2.6,"307B":3.8,"307C":3.5,"308B":3.7,"308C":3.4,"309B":4.7,"309C":4.4,"312B":1.9,"312C":1.8,"313B":2.5,"313C":2.2,"401A":1.7,"401B":1.4,"401C":1.3,"402A":1.8,"402B":1.5,"402C":1.4,"403B":2.1,"403C":1.9,"404B":2.6,"404C":2.4,"405B":3,"405C":2.7,"407B":3.7,"407C":3.4,"409A":4.6,"409B":4.2,"412B":1.9,"412C":1.8,"413B":1,"413C":3,"413D":9,"5111A":2,"5111B":1.9,"5111C":1.8,"5121D":1.8,"5122D":2,"5124D":2.4,"5126D":2.9,"5131D":1.9,"5132D":2.1,"5134D":2.5,"5136D":3,"5138D":3.4,"5151B":2.8,"5151C":2.6,"5152B":3,"5152C":2.8,"5154B":3.4,"5154C":3.2,"5156B":3.9,"5156C":3.7,"5172B":3.7,"5172C":3.4,"5211A":2,"5211B":1.9,"5211C":1.8,"5221D":1.8,"5222D":2,"5223D":2.4,"5225D":2.8,"5227D":3.3,"5231D":2,"5233D":2.4,"5235D":2.8,"5237D":3.3,"5239D":3.7,"5251B":2.7,"5251C":2.5,"5253B":3.4,"5253C":3.2,"5255B":3.8,"5255C":3.6,"5311A":2.1,"5311B":2,"5311C":1.9,"5321D":1.9,"5322D":2.1,"5323D":2.5,"5325D":2.9,"5331D":2.1,"5333D":2.5,"5335D":2.9,"5337D":3.5,"5339D":3.8,"5351B":2.7,"5351C":2.5,"5353B":3.3,"5353C":3.1,"5355B":3.7,"5355C":3.5,"5411A":1.9,"5411B":1.6,"5411C":1.5,"5412A":2.1,"5412B":1.8,"5412C":1.7,"5421D":1.7,"5422D":1.9,"5432D":2.4,"5434D":2.8,"5436C":3.5,"5436D":9}
+    },
+    "5M": {
+        "Platform": {"101A":1.4,"101B":1.3,"101C":1.2,"102A":1.6,"102B":1.5,"102C":1.4,"103A":2,"103B":1.7,"103C":1.6,"104A":2.6,"104B":2.3,"104C":2.2,"105B":2.6,"105C":2.4,"106B":3.2,"106C":2.9,"107C":3,"112B":1.7,"112C":1.6,"113B":1.9,"113C":1.8,"114B":2.5,"114C":2.4,"201A":1.7,"201B":1.6,"201C":1.5,"202A":1.7,"202B":1.6,"202C":1.5,"203A":2.5,"203B":2.3,"203C":2,"204B":2.5,"204C":2.2,"205C":3,"206B":3.2,"206C":2.9,"212B":1.7,"212C":1.6,"213B":2.2,"213C":1.9,"301A":1.8,"301B":1.7,"301C":1.6,"302A":1.8,"302B":1.7,"302C":1.6,"303A":2.7,"303B":2.4,"303C":2.1,"304A":2.9,"304B":2.6,"304C":2.3,"305A":3.4,"305B":3.2,"305C":3,"306B":3.3,"306C":3,"312B":1.8,"312C":1.7,"313B":2.6,"313C":2.3,"401A":1.8,"401B":1.5,"401C":1.4,"402A":2,"402B":1.7,"402C":1.6,"403A":2.3,"403B":2.1,"403C":1.9,"404B":3,"404C":2.8,"405B":3.4,"405C":3.1,"412B":2.1,"412C":2,"413B":2.9,"413C":2.6,"5111A":1.8,"5111B":1.7,"5111C":1.6,"5112A":2,"5121D":1.7,"5122D":1.9,"5124D":2.3,"5131D":2,"5132D":2.2,"5134D":2.6,"5136D":3.1,"5151B":3,"5151C":2.8,"5152B":3.2,"5152C":3,"5154B":3.6,"5154C":3.4,"5211A":1.8,"5211B":1.7,"5211C":1.6,"5221D":1.7,"5222D":1.9,"5223D":2.3,"5225D":2.8,"5231D":2.1,"5233D":2.5,"5235D":2.9,"5251B":2.9,"5251C":2.7,"5253B":3.5,"5253C":3.3,"5311A":1.9,"5311B":1.8,"5311C":1.7,"5321D":1.8,"5322D":2,"5323D":2.4,"5325D":2.8,"5331D":2.2,"5333D":2.6,"5335D":3,"5337D":3.5,"5351B":2.9,"5351C":2.7,"5353B":3.5,"5353C":3.3,"5411A":2,"5411B":1.7,"5411C":1.6,"5412A":2.2,"5412B":1.9,"5412C":1.8,"5421D":1.9,"5422D":2.1,"5432D":2.7,"5434D":3.1}
+    },
+    "7.5M": {
+        "Platform": {"101A":1.6,"101B":1.5,"101C":1.4,"102A":1.7,"102B":1.6,"102C":1.5,"103A":1.9,"103B":1.6,"103C":1.5,"104A":2.4,"104B":2.1,"104C":2,"105B":2.4,"105C":2.2,"106B":2.8,"106C":2.5,"107B":3.1,"107C":2.8,"112B":1.8,"112C":1.7,"113B":1.8,"113C":1.7,"114B":2.5,"114C":2.4,"201A":1.9,"201B":1.8,"201C":1.7,"202A":1.8,"202B":1.7,"202C":1.6,"203A":2.4,"203B":2.2,"203C":1.9,"204A":2.5,"204B":2.3,"204C":2,"205A":3.2,"205B":3,"205C":2.8,"206B":2.8,"206C":2.5,"207B":3.7,"207C":3.4,"212B":1.8,"212C":1.7,"213B":2.3,"213C":2,"301A":2,"301B":1.9,"301C":1.8,"302A":1.9,"302B":1.8,"302C":1.7,"303A":2.6,"303B":2.3,"303C":2,"304A":2.7,"304B":2.4,"304C":2.1,"305A":3.4,"305B":3,"305C":2.8,"306B":2.9,"306C":2.6,"307B":3.6,"307C":3.3,"312B":1.9,"312C":1.8,"313B":2.5,"313C":2.2,"401A":1.7,"401B":1.4,"401C":1.3,"402A":1.8,"402B":1.5,"402C":1.4,"403A":2.1,"403B":1.9,"403C":1.7,"404B":2.6,"404C":2.4,"405B":3,"405C":2.7,"412B":1.9,"412C":1.8,"413B":2.7,"413C":2.4,"5111A":2,"5111B":1.9,"5111C":1.8,"5112A":2.2,"5121D":1.8,"5122D":2,"5124D":2.4,"5131D":1.9,"5132D":2.1,"5134D":2.5,"5136D":3,"5151B":2.8,"5151C":2.6,"5152B":3,"5152C":2.8,"5154B":3.4,"5154C":3.2,"5211A":2,"5211B":1.9,"5211C":1.8,"5212A":2.2,"5221D":1.8,"5222D":2,"5223D":2.4,"5225D":2.8,"5231D":2,"5233D":2.4,"5235D":2.8,"5251B":2.7,"5251C":2.5,"5253B":3.3,"5253C":3.1,"5311A":2.1,"5311B":2,"5311C":1.9,"5312A":2.3,"5321D":1.9,"5322D":2.1,"5323D":2.5,"5325D":2.9,"5331D":2.1,"5333D":2.5,"5335D":2.9,"5337D":3.4,"5339D":3.8,"5351A":2.7,"5351B":2.5,"5353B":3.4,"5353C":3.2,"5355B":3.8,"5355C":3.6,"5411A":1.9,"5411B":1.6,"5411C":1.5,"5412A":2.1,"5412B":1.8,"5412C":1.7,"5421D":1.7,"5422D":1.9,"5432D":2.4,"5434D":2.8,"6122D":2.5,"6124D":2.8,"6142D":3,"6144D":3.3,"6221D":1.7,"6241B":2.6,"6241C":2.3,"6243D":3.1,"6245D":3.5,"6261B":3.3,"6261C":3.1}
+    },
+    "10M": {
+        "Platform": {"101A":1.6,"101B":1.5,"101C":1.4,"102A":1.8,"102B":1.7,"102C":1.6,"103A":1.9,"103B":1.6,"103C":1.5,"104A":2.5,"104B":2.2,"104C":2.1,"105A":2.7,"105B":2.3,"105C":2.1,"106B":3,"106C":2.7,"107B":3,"107C":2.7,"108B":4.2,"108C":3.7,"109B":4.1,"112B":1.9,"112C":1.8,"113B":1.8,"113C":1.7,"114B":2.4,"114C":2.3,"115A":2,"115D":2.4,"201A":1.9,"201B":1.8,"201C":1.7,"202A":1.9,"202B":1.8,"202C":1.7,"203A":2.4,"203B":2.2,"203C":1.9,"204A":2.6,"204B":2.4,"204C":2.1,"205A":3.3,"205B":2.9,"205C":2.7,"206B":3,"206C":2.7,"207B":3.6,"207C":3.3,"208B":4.1,"208C":3.8,"209B":4.5,"209C":4.2,"212B":1.9,"212C":1.8,"213B":2.4,"213C":2.1,"301A":2,"301B":1.9,"301C":1.8,"302A":2,"302B":1.9,"302C":1.8,"303A":2.6,"303B":2.3,"303C":2,"304A":2.8,"304B":2.5,"304C":2.2,"305A":3.4,"305B":3,"305C":2.8,"306B":3.2,"306C":2.9,"307B":3.7,"307C":3.4,"308B":4.4,"308C":4.1,"309B":4.8,"309C":4.5,"312B":2,"312C":1.9,"313B":2.5,"313C":2.2,"401A":1.7,"401B":1.4,"401C":1.3,"402A":1.9,"402B":1.6,"402C":1.5,"403A":2,"403B":1.8,"404B":2.6,"404C":2.4,"405B":2.8,"405C":2.5,"406B":3.5,"406C":3.2,"407B":3.5,"407C":3.2,"408B":4.4,"408C":4.1,"409B":4.4,"409C":4.1,"412B":2,"412C":1.9,"413B":2.5,"413C":2.3,"600A":1.6,"611A":2,"611B":1.9,"611C":1.7,"612A":2,"612B":1.9,"612C":1.7,"614B":2.4,"614C":2.1,"616B":3.3,"616C":3.1,"621A":1.9,"621B":1.8,"621C":1.6,"622A":2.3,"622B":2.2,"622C":2,"623B":2.2,"623C":1.9,"624A":3,"624B":2.8,"624C":2.5,"626B":3.5,"626C":3.3,"628B":4.7,"628C":4.5,"631A":2,"631B":1.9,"631C":1.7,"632B":2.3,"632C":2.1,"633B":2.3,"633C":2,"634B":2.9,"634C":2.6,"636B":3.6,"636C":3.4,"638B":4.8,"638C":4.6,"1011C":4.7,"5111A":2,"5111B":1.9,"5111C":1.8,"5112A":2.2,"5112B":2.1,"5121D":1.9,"5122D":2.1,"5124D":2.5,"5131D":1.9,"5132D":2.1,"5134D":2.5,"5136D":3,"5138D":3.4,"5152B":2.9,"5152C":2.7,"5154B":3.3,"5154C":3.1,"5156B":3.8,"5156C":3.6,"5172B":3.6,"5172C":3.3,"5211A":2,"5211B":1.9,"5211C":1.8,"5212A":2.2,"5221D":1.9,"5222D":2.1,"5223D":2.5,"5225D":2.9,"5231C":2,"5233D":2.4,"5235D":2.8,"5237D":3.3,"5239D":3.7,"5251B":2.6,"5251C":2.4,"5253B":3.2,"5253C":3,"5255B":3.6,"5255C":3.4,"5257B":4.1,"5257C":3.9,"5271B":3.2,"5271C":2.9,"5273B":3.8,"5273C":3.5,"5275B":4.2,"5275C":3.9,"5311A":2.1,"5311B":2,"5311C":1.9,"5312A":2.3,"5321D":2,"5322D":2.2,"5323D":2.6,"5325D":3,"5331D":2.1,"5333D":2.5,"5335D":2.9,"5337D":3.4,"5339D":3.8,"5351A":2.6,"5351B":2.4,"5353B":3.3,"5353C":3.1,"5355B":3.7,"5355C":3.5,"5371B":3.3,"5371C":3,"5373C":3.6,"5375C":4,"5411A":1.9,"5411B":1.6,"5411C":1.5,"5412A":2.1,"5412B":1.8,"5412C":1.7,"5421D":1.8,"5422D":2,"5432D":2.3,"5434D":2.7,"5436D":3.4,"6122D":2.6,"6124D":2.9,"6142D":3.1,"6144D":3.4,"6162C":3.9,"6221D":1.8,"6241B":2.7,"6241C":2.4,"6243D":3.2,"6245D":3.6,"6247D":4,"6261B":3.5,"6261C":3.3,"6263B":4.2,"6263C":4,"6265B":4.7,"6265C":4.4}
+    }
+};
+
+// Helper function to get multiplier for a given dive
+function getMultiplier(apparatusHeight, apparatusType, diveNumber) {
+    if (!multiplierData[apparatusHeight]) return null;
+    if (!multiplierData[apparatusHeight][apparatusType]) return null;
+    return multiplierData[apparatusHeight][apparatusType][String(diveNumber)] || null;
+}
+
+// Variable to store adjusted scores (grade * multiplier) for future use
+let adjustedScoresData = [];
+// ===== END OF EMBEDDED MULTIPLIER DATA =====
+
+function showMessage(message, type) {
+    const errorMessage = document.getElementById('errorMessage');
+    errorMessage.textContent = message;
+    errorMessage.className = 'error-message ' + type;
+    errorMessage.style.display = 'block';
+    setTimeout(function() { errorMessage.style.display = 'none'; }, 5000);
+}
+
+function showLoading(show) {
+    document.getElementById('loading').style.display = show ? 'block' : 'none';
+    const buttons = document.querySelectorAll('.upload-btn, .test-btn');
+    buttons.forEach(function(btn) { btn.disabled = show; });
+    isProcessing = show;
+}
+
+function formatDateToMDY(dateInput) {
+    if (!dateInput) return '';
+    
+    let date;
+    if (typeof dateInput === 'number' && dateInput > 25000 && dateInput < 100000) {
+        const excelEpoch = new Date(1899, 11, 30);
+        date = new Date(excelEpoch.getTime() + dateInput * 86400000);
+    } else if (typeof dateInput === 'string') {
+        const trimmed = dateInput.trim();
+        if (!trimmed) return '';
+        
+        // Handle datetime format like "3/8/2024 19:01" or just "3/8/2024"
+        const parts = trimmed.split(' ');
+        const datePart = parts[0];
+        
+        // Try to parse the date part directly first
+        const dateComponents = datePart.split('/');
+        if (dateComponents.length === 3) {
+            const month = dateComponents[0].padStart(2, '0');
+            const day = dateComponents[1].padStart(2, '0');
+            const year = dateComponents[2];
+            return month + '/' + day + '/' + year;
+        }
+        
+        // Fallback to Date parsing
+        date = new Date(trimmed);
+    } else if (dateInput instanceof Date) {
+        date = dateInput;
+    } else {
+        date = new Date(dateInput);
+    }
+    
+    if (!date || isNaN(date.getTime())) return '';
+    
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const year = date.getFullYear();
+    
+    return month + '/' + day + '/' + year;
+}
+
+function initUpload() {
+    const fileInput = document.getElementById('fileInput');
+    const chooseFileBtn = document.getElementById('chooseFileBtn');
+    const resetFileBtn = document.getElementById('resetFileBtn');
+    const fileStatus = document.getElementById('fileStatus');
+    const fileUpload = document.getElementById('fileUpload');
+
+    function showStatus(msg, isError) {
+        fileStatus.textContent = msg;
+        fileStatus.style.color = isError ? "#c00" : "#555";
+    }
+
+    function resetFile() {
+        fileInput.value = "";
+        showStatus("No file selected");
+        resetFileBtn.style.display = "none";
+        document.getElementById('dataInfo').style.display = 'none';
+        document.getElementById('chartsContainer').innerHTML = '';
+        document.getElementById('dataCleaningInfo').style.display = 'none';
+        rawData = [];
+        selectedDiver = null;
+    }
+
+    chooseFileBtn.addEventListener('click', function(e) {
+        e.preventDefault();
+        if (!isProcessing) fileInput.click();
+    });
+
+    fileInput.addEventListener('change', function(e) {
+        if (!e.target.files || e.target.files.length === 0) {
+            resetFile();
+            return;
+        }
+        
+        const file = e.target.files[0];
+        const validExtensions = ['.xlsx', '.xls', '.csv'];
+        const fileName = file.name.toLowerCase();
+        const isValidType = validExtensions.some(function(ext) { return fileName.endsWith(ext); });
+
+        if (!isValidType) {
+            showStatus("Invalid file type. Please upload .xlsx, .xls, or .csv files.", true);
+            showMessage("Invalid file type. Please select an Excel (.xlsx, .xls) or CSV (.csv) file.", 'error');
+            resetFile();
+            return;
+        }
+
+        if (file.size > 10 * 1024 * 1024) {
+            showStatus("File too large. Please select a file under 10MB.", true);
+            showMessage("File size exceeds 10MB limit. Please select a smaller file.", 'error');
+            resetFile();
+            return;
+        }
+
+        showStatus('Selected: ' + file.name + ' (' + (file.size/1024).toFixed(1) + ' KB)');
+        resetFileBtn.style.display = "inline-block";
+        handleFile(file);
+    });
+
+    fileUpload.addEventListener('dragover', function(e) {
+        e.preventDefault();
+        if (!isProcessing) fileUpload.classList.add('dragover');
+    });
+
+    fileUpload.addEventListener('dragleave', function() {
+        fileUpload.classList.remove('dragover');
+    });
+
+    fileUpload.addEventListener('drop', function(e) {
+        e.preventDefault();
+        fileUpload.classList.remove('dragover');
+        if (isProcessing) return;
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            fileInput.files = e.dataTransfer.files;
+            fileInput.dispatchEvent(new Event('change'));
+        }
+    });
+
+    resetFileBtn.addEventListener('click', resetFile);
+
+    document.getElementById('testCsvBtn').addEventListener('click', function() {
+        if (isProcessing) return;
+        resetFile();
+        showStatus("Loading sample CSV data...");
+        showMessage("Loading sample CSV data for testing...", 'info');
+        setTimeout(function() {
+            const sampleData = createSampleCSVData();
+            processSampleData(sampleData, 'csv');
+        }, 100);
+    });
+
+    document.getElementById('testExcelBtn').addEventListener('click', function() {
+        if (isProcessing) return;
+        resetFile();
+        showStatus("Loading sample Excel data...");
+        showMessage("Loading sample Excel data for testing...", 'info');
+        setTimeout(function() {
+            const sampleData = createSampleExcelData();
+            processSampleData(sampleData, 'excel');
+        }, 100);
+    });
+}
+
+function handleFile(file) {
+    showLoading(true);
+    const reader = new FileReader();
+    const fileName = file.name.toLowerCase();
+    
+    reader.onload = function(e) {
+        try {
+            const data = e.target.result;
+            if (fileName.endsWith('.csv')) {
+                parseCSV(data);
+            } else if (fileName.endsWith('.xlsx') || fileName.endsWith('.xls')) {
+                const workbook = XLSX.read(data, { type: 'binary' });
+                parseExcel(workbook);
+            }
+        } catch (error) {
+            console.error('Error processing file:', error);
+            showMessage('Error processing file: ' + error.message, 'error');
+            showLoading(false);
+        }
+    };
+
+    reader.onerror = function() {
+        showMessage('Error reading file. Please try again.', 'error');
+        showLoading(false);
+    };
+
+    if (fileName.endsWith('.csv')) {
+        reader.readAsText(file);
+    } else {
+        reader.readAsBinaryString(file);
+    }
+}
+
+function parseCSV(csvData) {
+    try {
+        const lines = csvData.split('\n').filter(function(line) { return line.trim(); });
+        if (lines.length < 2) {
+            throw new Error('CSV file must contain at least a header row and one data row.');
+        }
+        
+        const rows = lines.map(function(line) {
+            const result = [];
+            let current = '';
+            let inQuotes = false;
+            for (let i = 0; i < line.length; i++) {
+                const char = line[i];
+                if (char === '"') {
+                    inQuotes = !inQuotes;
+                } else if (char === ',' && !inQuotes) {
+                    result.push(current.trim());
+                    current = '';
+                } else {
+                    current += char;
+                }
+            }
+            result.push(current.trim());
+            return result;
+        });
+        
+        cleanDataAndGenerateUI(rows);
+    } catch (error) {
+        showMessage('Error parsing CSV: ' + error.message, 'error');
+        showLoading(false);
+    }
+}
+
+function parseExcel(workbook) {
+    try {
+        if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
+            throw new Error('Excel file contains no worksheets.');
+        }
+        const sheetName = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '' });
+        if (rows.length < 2) {
+            throw new Error('Excel sheet must contain at least a header row and one data row.');
+        }
+        cleanDataAndGenerateUI(rows);
+    } catch (error) {
+        showMessage('Error parsing Excel: ' + error.message, 'error');
+        showLoading(false);
+    }
+}
+
+function processSampleData(data, type) {
+    showLoading(true);
+    try {
+        if (type === 'csv') {
+            parseCSV(data);
+        } else if (type === 'excel') {
+            parseExcel(data);
+        }
+    } catch (error) {
+        showMessage('Error processing sample data: ' + error.message, 'error');
+        showLoading(false);
+    }
+}
+
+function cleanDataAndGenerateUI(rows) {
+    try {
+        if (rows.length < 2) {
+            throw new Error('Data must contain at least a header row and one data row.');
+        }
+        
+        const originalHeaders = rows[0].map(function(h) { return String(h).trim(); }).filter(function(h) { return h; });
+        if (originalHeaders.length === 0) {
+            throw new Error('No valid headers found in the data.');
+        }
+        
+        let tempData = rows.slice(1)
+            .filter(function(row) { return row.some(function(cell) { return cell !== null && cell !== undefined && String(cell).trim() !== ''; }); })
+            .map(function(row) {
+                const obj = {};
+                originalHeaders.forEach(function(header, i) {
+                    let valueRaw = row[i] !== null && row[i] !== undefined ? row[i] : '';
+                    let value = typeof valueRaw === 'string' ? valueRaw.trim() : valueRaw;
+                    
+                    if (String(value).toLowerCase() === 'nan') {
+                        value = 'Not Applicable';
+                    }
+
+                    if (header.toLowerCase().includes('date') || header.toLowerCase() === 'date') {
+                        value = formatDateToMDY(valueRaw);
+                        // Standardize the header to 'Date' for consistency
+                        obj['Date'] = value;
+                    } else {
+                        obj[header] = value;
+                    }
+                });
+                
+                // Add Month and MonthYear fields for filtering
+                if (obj['Date'] && obj['Date'] !== 'Not Applicable' && obj['Date'] !== '') {
+                    const dateParts = obj['Date'].split('/');
+                    if (dateParts.length === 3) {
+                        const monthNum = parseInt(dateParts[0]);
+                        const year = dateParts[2];
+                        const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+                        if (monthNum >= 1 && monthNum <= 12) {
+                            obj['Month'] = monthNames[monthNum - 1];
+                            obj['MonthYear'] = monthNames[monthNum - 1] + ' ' + year;
+                            obj['MonthNum'] = monthNum;
+                            obj['Year'] = year;
+                        }
+                    }
+                }
+                
+                if (obj['First Name'] && obj['Last Name']) {
+                    obj['Name'] = obj['First Name'] + ' ' + obj['Last Name'];
+                } else if (!obj['Name'] && (obj['First Name'] || obj['Last Name'])) {
+                    obj['Name'] = obj['First Name'] || obj['Last Name'];
+                }
+                return obj;
+            });
+
+        let rowsAfterEmptyRemoval = tempData.length;
+        const scoreColumns = ['Grade Number', 'Score', 'Grade', 'Points'];
+        
+        rawData = tempData.filter(function(row) {
+            return scoreColumns.some(function(col) {
+                const value = row[col];
+                return value !== undefined && value !== null && value !== 'Not Applicable' && value !== '' && !isNaN(parseFloat(value)) && parseFloat(value) > 0;
+            });
+        });
+
+        let rowsAfterScoreCleaning = rawData.length;
+        let rowsRemovedForMissingScores = rowsAfterEmptyRemoval - rowsAfterScoreCleaning;
+
+        rawData = rawData.map(function(row) {
+            const newRow = {};
+            for (let key in row) {
+                newRow[key] = row[key];
+            }
+            delete newRow['Angle'];
+            delete newRow['Angle 2'];
+            delete newRow['Angle 3'];
+            
+            if (row['Apparatus'] && row['Apparatus Type']) {
+                const apparatus = row['Apparatus'];
+                const apparatusType = row['Apparatus Type'];
+                
+                if (String(apparatus).toLowerCase().includes('platform')) {
+                    newRow['Apparatus Type'] = 'Platform';
+                } else if (String(apparatus).toLowerCase().includes('springboard')) {
+                    newRow['Apparatus Type'] = 'Springboard';
+                } else {
+                    newRow['Apparatus Type'] = apparatus;
+                }
+                
+                let height = '';
+                if (apparatusType) {
+                    const heightMatch = String(apparatusType).match(/(\d+(?:\.\d+)?)\s*m/i);
+                    if (heightMatch) {
+                        height = heightMatch[1] + 'M';
+                    } else if (String(apparatusType).includes('1M') || String(apparatusType).includes('1m')) {
+                        height = '1M';
+                    } else if (String(apparatusType).includes('3M') || String(apparatusType).includes('3m')) {
+                        height = '3M';
+                    } else if (String(apparatusType).includes('5M') || String(apparatusType).includes('5m')) {
+                        height = '5M';
+                    } else if (String(apparatusType).includes('7.5M') || String(apparatusType).includes('7.5m')) {
+                        height = '7.5M';
+                    } else if (String(apparatusType).includes('10M') || String(apparatusType).includes('10m')) {
+                        height = '10M';
+                    }
+                }
+                newRow['Apparatus Height'] = height;
+                delete newRow['Apparatus'];
+            }
+            
+            for (let k in newRow) {
+                if (newRow[k] === null || newRow[k] === undefined || (typeof newRow[k] === 'number' && isNaN(newRow[k]))) {
+                    newRow[k] = 'Not Applicable';
+                }
+                if (typeof newRow[k] === 'string' && newRow[k].toLowerCase() === 'nan') {
+                    newRow[k] = 'Not Applicable';
+                }
+            }
+            return newRow;
+        });
+
+        if (rawData.length === 0) {
+            throw new Error('No valid data rows found after cleaning. Please ensure your data contains valid scores.');
+        }
+
+        const cleaningInfo = document.getElementById('dataCleaningInfo');
+        let cleaningMessage = 'Data cleaned successfully! ';
+        if (rowsRemovedForMissingScores > 0) {
+            cleaningMessage += 'Removed ' + rowsRemovedForMissingScores + ' rows without valid scores. ';
+        }
+        cleaningMessage += rawData.length + ' records ready for analysis.';
+        cleaningInfo.textContent = cleaningMessage;
+        cleaningInfo.style.display = 'block';
+
+        showMessage('Successfully loaded and cleaned ' + rawData.length + ' records!', 'success');
+        document.getElementById('dataInfo').style.display = 'block';
+        populateStats();
+        populateDiverFilter();
+        createDataPreview();
+        showLoading(false);
+    } catch (error) {
+        showMessage('Error processing data: ' + error.message, 'error');
+        showLoading(false);
+    }
+}
+
+function populateStats() {
+    const statsGrid = document.getElementById('statsGrid');
+    const totalRecords = rawData.length;
+    const uniqueDivers = new Set(rawData.map(function(d) { return d.Name; }).filter(function(name) { return name; })).size;
+    const grades = rawData.map(function(d) { return parseFloat(d['Grade Number'] || 0); }).filter(function(grade) { return !isNaN(grade); });
+    const avgGrade = grades.length > 0 ? (grades.reduce(function(sum, grade) { return sum + grade; }, 0) / grades.length).toFixed(2) : 'N/A';
+
+    statsGrid.innerHTML = '<div class="stat-item"><div class="stat-value">' + totalRecords + '</div><div class="stat-label">Total Records</div></div>' +
+        '<div class="stat-item"><div class="stat-value">' + uniqueDivers + '</div><div class="stat-label">Unique Divers</div></div>' +
+        '<div class="stat-item"><div class="stat-value">' + avgGrade + '</div><div class="stat-label">Average Grade</div></div>';
+}
+
+function populateDiverFilter() {
+    const nameFilter = document.getElementById('nameFilter');
+    nameFilter.innerHTML = '<option value="">Select a Diver</option>';
+    const uniqueNames = Array.from(new Set(rawData.map(function(d) { return d.Name; }))).filter(function(name) { return name; }).sort();
+    uniqueNames.forEach(function(name) {
+        const option = document.createElement('option');
+        option.value = name;
+        option.textContent = name;
+        nameFilter.appendChild(option);
+    });
+
+    nameFilter.addEventListener('change', function(e) {
+        selectedDiver = e.target.value;
+        if (selectedDiver) {
+            generateDiverAnalytics();
+        } else {
+            // Hide tab navigation when no diver selected
+            document.getElementById('tabNavigation').style.display = 'none';
+            const tabIds = ['overview', 'top-bottom', 'averages', 'distribution', 'efficiency', 'roi', 'sweet-spot'];
+            tabIds.forEach(function(id) {
+                const tab = document.getElementById('tab-' + id);
+                if (tab) tab.innerHTML = '';
+            });
+        }
+    });
+}
+
+function createDataPreview() {
+    const tableHead = document.getElementById('tableHead');
+    const tableBody = document.getElementById('tableBody');
+    if (rawData.length === 0) return;
+    const headers = Object.keys(rawData[0]);
+    tableHead.innerHTML = '<tr>' + headers.map(function(h) { return '<th>' + h + '</th>'; }).join('') + '</tr>';
+    const previewData = rawData.slice(0, 10);
+    tableBody.innerHTML = previewData.map(function(row) {
+        return '<tr>' + headers.map(function(h) { return '<td>' + (row[h] !== undefined && row[h] !== null ? row[h] : '') + '</td>'; }).join('') + '</tr>';
+    }).join('');
+}
+
+function generateDiverAnalytics() {
+    // Clear all tab contents
+    const tabIds = ['overview', 'top-bottom', 'averages', 'distribution', 'efficiency', 'roi', 'sweet-spot'];
+    tabIds.forEach(function(id) {
+        const tab = document.getElementById('tab-' + id);
+        if (tab) tab.innerHTML = '';
+    });
+    
+    // Show tab navigation
+    document.getElementById('tabNavigation').style.display = 'block';
+    
+    if (!selectedDiver || rawData.length === 0) {
+        document.getElementById('tab-overview').innerHTML = '<div class="chart-card"><p>No data found for selected diver.</p></div>';
+        return;
+    }
+    
+    const diverData = rawData.filter(function(d) { return d.Name === selectedDiver; });
+    if (diverData.length === 0) {
+        document.getElementById('tab-overview').innerHTML = '<div class="chart-card"><p>No data found for selected diver.</p></div>';
+        return;
+    }
+    
+    // Calculate summary statistics
+    const diveFreq = {};
+    diverData.forEach(function(d) {
+        const diveKey = (d['Dive Number'] || '') + ' ' + (d['Apparatus Height'] || '') + ' ' + (d['Apparatus Type'] || '');
+        const trimmed = diveKey.trim();
+        if (!diveFreq[trimmed]) diveFreq[trimmed] = 0;
+        diveFreq[trimmed]++;
+    });
+    const mostFreqDive = Object.keys(diveFreq).sort(function(a,b) { return diveFreq[b] - diveFreq[a]; })[0] || 'Not Applicable';
+    
+    const totalDives = diverData.length;
+    const validGrades = diverData.map(function(d) { return parseFloat(d['Grade Number']); }).filter(function(g) { return !isNaN(g); });
+    const avgGrade = validGrades.length > 0 ? (validGrades.reduce(function(sum, g) { return sum + g; }, 0) / validGrades.length).toFixed(2) : 'N/A';
+    
+    // Create Overview Tab
+    const overviewTab = document.getElementById('tab-overview');
+    overviewTab.innerHTML = '<div class="page-header">' +
+        '<h2>Overview - ' + selectedDiver + '</h2>' +
+        '<p>Summary statistics and key metrics for this athlete</p>' +
+        '</div>';
+    
+    const summaryCard = document.createElement('div');
+    summaryCard.className = 'chart-card';
+    summaryCard.innerHTML = '<div class="chart-title">Analytics Summary</div>' +
+        '<div class="stats-grid">' +
+        '<div class="stat-item"><div class="stat-value">' + totalDives + '</div><div class="stat-label">Total Dives</div></div>' +
+        '<div class="stat-item"><div class="stat-value">' + avgGrade + '</div><div class="stat-label">Average Grade</div></div>' +
+        '<div class="stat-item"><div class="stat-value">' + mostFreqDive + '</div><div class="stat-label">Most Frequent Dive</div></div>' +
+        '</div>';
+    overviewTab.appendChild(summaryCard);
+    
+    // Add page headers and create visualizations for each tab
+    createTopBottomTab(diverData);
+    createAveragesTab(diverData);
+    createDistributionTab(diverData);
+    createEfficiencyTab(diverData);
+    createROITab(diverData);
+    createSweetSpotTab(diverData);
+}
+
+// Tab 2: Top & Bottom Dives
+function createTopBottomTab(diverData) {
+    const tab = document.getElementById('tab-top-bottom');
+    tab.innerHTML = '<div class="page-header">' +
+        '<h2>Top & Bottom Dives</h2>' +
+        '<p>Highest and lowest scoring dives with filterable views</p>' +
+        '</div>';
+    
+    createTop10Dives(diverData, tab);
+    createBottom10Dives(diverData, tab);
+}
+
+// Tab 3: Averages by Dive Type
+function createAveragesTab(diverData) {
+    const tab = document.getElementById('tab-averages');
+    tab.innerHTML = '<div class="page-header">' +
+        '<h2>Averages by Dive Type</h2>' +
+        '<p>Average scores grouped by dive number and apparatus type</p>' +
+        '</div>';
+    
+    createAveragesByDiveType(diverData, tab);
+}
+
+// Tab 4: Score Distribution
+function createDistributionTab(diverData) {
+    const tab = document.getElementById('tab-distribution');
+    tab.innerHTML = '<div class="page-header">' +
+        '<h2>Score Distribution</h2>' +
+        '<p>Distribution of scores across different dive types and numbers</p>' +
+        '</div>';
+    
+    createScoreDistributionChart(diverData, tab);
+}
+
+// Tab 5: Efficiency Analysis
+function createEfficiencyTab(diverData) {
+    const tab = document.getElementById('tab-efficiency');
+    tab.innerHTML = '<div class="page-header">' +
+        '<h2>Efficiency Analysis</h2>' +
+        '<p>Execution quality vs. difficulty - finding your optimal performance zone</p>' +
+        '</div>';
+    
+    createEfficiencyScatterPlot(diverData, tab);
+}
+
+// Tab 6: ROI Analysis
+function createROITab(diverData) {
+    const tab = document.getElementById('tab-roi');
+    tab.innerHTML = '<div class="page-header">' +
+        '<h2>Return on Investment (ROI)</h2>' +
+        '<p>Compare raw scores, difficulty, and adjusted scores to identify highest-value dives</p>' +
+        '</div>';
+    
+    createROIByDiveNumber(diverData, tab);
+}
+
+// Tab 7: Cost/Benefit Analysis
+function createSweetSpotTab(diverData) {
+    const tab = document.getElementById('tab-sweet-spot');
+    tab.innerHTML = '<div class="page-header">' +
+        '<h2>Difficulty Cost/Benefit Analysis</h2>' +
+        '<p>Identify optimal difficulty ranges and specific dives to prioritize in training</p>' +
+        '</div>';
+    
+    createDifficultySweetSpotTable(diverData, tab);
+}
+
+function createTop10Dives(diverData, container) {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.innerHTML = '<div class="chart-title"><span>Top 10 Dives</span><div class="controls">' +
+        '<select id="top10DiveTypeFilter"><option value="">All Dive Types</option></select>' +
+        '<select id="top10DiveNumberFilter"><option value="">All Dive Numbers</option></select>' +
+        '<select id="top10MonthFilter"><option value="">All Months</option></select>' +
+        '<button class="reset-filters-btn" onclick="resetTop10Filters()"><span class="reset-icon">⟲</span> Reset</button>' +
+        '</div></div><div class="table-container"><table class="data-table"><thead><tr>' +
+        '<th>Rank</th><th>Apparatus Type</th><th>Apparatus Height</th><th>Dive Number</th>' +
+        '<th>Date</th><th>Grade</th><th>Clip Number</th></tr></thead><tbody id="top10Body"></tbody></table></div>';
+    container.appendChild(card);
+    setupTop10Filters(diverData);
+}
+
+function setupTop10Filters(diverData) {
+    const diveTypeFilter = document.getElementById('top10DiveTypeFilter');
+    const diveNumberFilter = document.getElementById('top10DiveNumberFilter');
+    const monthFilter = document.getElementById('top10MonthFilter');
+    
+    const diveTypes = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Type'] + ' - ' + d['Apparatus Height']; }))).filter(function(t) { return t && t !== ' - '; }).sort();
+    diveTypes.forEach(function(type) {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        diveTypeFilter.appendChild(option);
+    });
+    
+    const diveNumbers = Array.from(new Set(diverData.map(function(d) { return d['Dive Number']; }))).filter(function(n) { return n; }).sort();
+    diveNumbers.forEach(function(num) {
+        const option = document.createElement('option');
+        option.value = num;
+        option.textContent = num;
+        diveNumberFilter.appendChild(option);
+    });
+    
+    // Populate month filter with all 12 months
+    const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    monthNames.forEach(function(monthName) {
+        const option = document.createElement('option');
+        option.value = monthName;
+        option.textContent = monthName;
+        monthFilter.appendChild(option);
+    });
+    
+    function updateTop10() {
+        const selectedType = diveTypeFilter.value;
+        const selectedDiveNum = diveNumberFilter.value;
+        const selectedMonth = monthFilter.value;
+        
+        let filteredData = diverData.filter(function(d) { return !isNaN(parseFloat(d['Grade Number'])); });
+        
+        if (selectedType) {
+            filteredData = filteredData.filter(function(d) { return (d['Apparatus Type'] + ' - ' + d['Apparatus Height']) === selectedType; });
+        }
+        
+        if (selectedDiveNum) {
+            filteredData = filteredData.filter(function(d) { return String(d['Dive Number']) === String(selectedDiveNum); });
+        }
+        
+        if (selectedMonth) {
+            filteredData = filteredData.filter(function(d) {
+                return d['Month'] && d['Month'] !== 'Not Applicable' && d['Month'] !== '' && d['Month'] === selectedMonth;
+            });
+        }
+        
+        const sortedData = filteredData.sort(function(a, b) { return parseFloat(b['Grade Number']) - parseFloat(a['Grade Number']); }).slice(0, 10);
+        
+        document.getElementById('top10Body').innerHTML = sortedData.map(function(dive, index) {
+            return '<tr><td>' + (index + 1) + '</td><td>' + (dive['Apparatus Type'] || 'N/A') + '</td>' +
+                '<td>' + (dive['Apparatus Height'] || 'N/A') + '</td><td>' + (dive['Dive Number'] || 'N/A') + '</td>' +
+                '<td>' + (dive.Date || 'N/A') + '</td><td>' + parseFloat(dive['Grade Number']).toFixed(2) + '</td>' +
+                '<td>' + (dive['Clip Number'] || 'N/A') + '</td></tr>';
+        }).join('');
+    }
+    
+    diveTypeFilter.addEventListener('change', updateTop10);
+    diveNumberFilter.addEventListener('change', updateTop10);
+    monthFilter.addEventListener('change', updateTop10);
+    updateTop10();
+}
+
+function createBottom10Dives(diverData, container) {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.innerHTML = '<div class="chart-title"><span>Bottom 10 Dives</span><div class="controls">' +
+        '<select id="bottom10DiveTypeFilter"><option value="">All Dive Types</option></select>' +
+        '<select id="bottom10DiveNumberFilter"><option value="">All Dive Numbers</option></select>' +
+        '<select id="bottom10MonthFilter"><option value="">All Months</option></select>' +
+        '<button class="reset-filters-btn" onclick="resetBottom10Filters()"><span class="reset-icon">⟲</span> Reset</button>' +
+        '</div></div><div class="table-container"><table class="data-table"><thead><tr>' +
+        '<th>Rank</th><th>Apparatus Type</th><th>Apparatus Height</th><th>Dive Number</th>' +
+        '<th>Date</th><th>Grade</th><th>Clip Number</th></tr></thead><tbody id="bottom10Body"></tbody></table></div>';
+    container.appendChild(card);
+    setupBottom10Filters(diverData);
+}
+
+function setupBottom10Filters(diverData) {
+    const diveTypeFilter = document.getElementById('bottom10DiveTypeFilter');
+    const diveNumberFilter = document.getElementById('bottom10DiveNumberFilter');
+    const monthFilter = document.getElementById('bottom10MonthFilter');
+    
+    const diveTypes = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Type'] + ' - ' + d['Apparatus Height']; }))).filter(function(t) { return t && t !== ' - '; }).sort();
+    diveTypes.forEach(function(type) {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        diveTypeFilter.appendChild(option);
+    });
+    
+    const diveNumbers = Array.from(new Set(diverData.map(function(d) { return d['Dive Number']; }))).filter(function(n) { return n; }).sort();
+    diveNumbers.forEach(function(num) {
+        const option = document.createElement('option');
+        option.value = num;
+        option.textContent = num;
+        diveNumberFilter.appendChild(option);
+    });
+    
+    // Populate month filter with all 12 months
+    const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    monthNames.forEach(function(monthName) {
+        const option = document.createElement('option');
+        option.value = monthName;
+        option.textContent = monthName;
+        monthFilter.appendChild(option);
+    });
+    
+    function updateBottom10() {
+        const selectedType = diveTypeFilter.value;
+        const selectedDiveNum = diveNumberFilter.value;
+        const selectedMonth = monthFilter.value;
+        
+        let filteredData = diverData.filter(function(d) { return !isNaN(parseFloat(d['Grade Number'])); });
+        
+        if (selectedType) {
+            filteredData = filteredData.filter(function(d) { return (d['Apparatus Type'] + ' - ' + d['Apparatus Height']) === selectedType; });
+        }
+        
+        if (selectedDiveNum) {
+            filteredData = filteredData.filter(function(d) { return String(d['Dive Number']) === String(selectedDiveNum); });
+        }
+        
+        if (selectedMonth) {
+            filteredData = filteredData.filter(function(d) {
+                return d['Month'] && d['Month'] !== 'Not Applicable' && d['Month'] !== '' && d['Month'] === selectedMonth;
+            });
+        }
+        
+        const sortedData = filteredData.sort(function(a, b) { return parseFloat(a['Grade Number']) - parseFloat(b['Grade Number']); }).slice(0, 10);
+        
+        document.getElementById('bottom10Body').innerHTML = sortedData.map(function(dive, index) {
+            return '<tr><td>' + (index + 1) + '</td><td>' + (dive['Apparatus Type'] || 'N/A') + '</td>' +
+                '<td>' + (dive['Apparatus Height'] || 'N/A') + '</td><td>' + (dive['Dive Number'] || 'N/A') + '</td>' +
+                '<td>' + (dive.Date || 'N/A') + '</td><td>' + parseFloat(dive['Grade Number']).toFixed(2) + '</td>' +
+                '<td>' + (dive['Clip Number'] || 'N/A') + '</td></tr>';
+        }).join('');
+    }
+    
+    diveTypeFilter.addEventListener('change', updateBottom10);
+    diveNumberFilter.addEventListener('change', updateBottom10);
+    monthFilter.addEventListener('change', updateBottom10);
+    updateBottom10();
+}
+
+function createAveragesByDiveType(diverData, container) {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.innerHTML = '<div class="chart-title"><span>Average Score by Dive Type</span><div class="controls">' +
+        '<select id="avgApparatusTypeFilter"><option value="">All Apparatus Types</option></select>' +
+        '<select id="avgApparatusHeightFilter"><option value="">All Heights</option></select>' +
+        '<select id="avgMonthFilter"><option value="">All Months</option></select>' +
+        '<button class="reset-filters-btn" onclick="resetAveragesFilters()"><span class="reset-icon">⟲</span> Reset</button>' +
+        '</div></div><div class="table-container"><table class="data-table"><thead><tr>' +
+        '<th>Apparatus Type</th><th>Apparatus Height</th><th>Dive Number</th><th>Average Score</th><th>Golf Score</th>' +
+        '</tr></thead><tbody id="averagesBody"></tbody></table></div>';
+    container.appendChild(card);
+    setupAveragesFilters(diverData);
+}
+
+function setupAveragesFilters(diverData) {
+    const apparatusTypeFilter = document.getElementById('avgApparatusTypeFilter');
+    const apparatusHeightFilter = document.getElementById('avgApparatusHeightFilter');
+    const monthFilter = document.getElementById('avgMonthFilter');
+    
+    const apparatusTypes = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Type']; }))).filter(function(t) { return t; }).sort();
+    apparatusTypes.forEach(function(type) {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        apparatusTypeFilter.appendChild(option);
+    });
+    
+    const apparatusHeights = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Height']; }))).filter(function(h) { return h; }).sort();
+    apparatusHeights.forEach(function(height) {
+        const option = document.createElement('option');
+        option.value = height;
+        option.textContent = height;
+        apparatusHeightFilter.appendChild(option);
+    });
+    
+    // Populate month filter with all 12 months
+    const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+    monthNames.forEach(function(monthName) {
+        const option = document.createElement('option');
+        option.value = monthName;
+        option.textContent = monthName;
+        monthFilter.appendChild(option);
+    });
+    
+    function updateAverages() {
+        const selectedApparatusType = apparatusTypeFilter.value;
+        const selectedApparatusHeight = apparatusHeightFilter.value;
+        const selectedMonth = monthFilter.value;
+        
+        let filteredData = diverData.filter(function(d) { return !isNaN(parseFloat(d['Grade Number'])); });
+        
+        if (selectedApparatusType) {
+            filteredData = filteredData.filter(function(d) { return d['Apparatus Type'] === selectedApparatusType; });
+        }
+        
+        if (selectedApparatusHeight) {
+            filteredData = filteredData.filter(function(d) { return d['Apparatus Height'] === selectedApparatusHeight; });
+        }
+        
+        if (selectedMonth) {
+            filteredData = filteredData.filter(function(d) {
+                return d['Month'] && d['Month'] !== 'Not Applicable' && d['Month'] !== '' && d['Month'] === selectedMonth;
+            });
+        }
+        
+        const diveTypeGroups = {};
+        filteredData.forEach(function(d) {
+            const key = d['Apparatus Type'] + '-' + d['Apparatus Height'] + '-' + d['Dive Number'];
+            if (!diveTypeGroups[key]) {
+                diveTypeGroups[key] = {
+                    apparatusType: d['Apparatus Type'],
+                    apparatusHeight: d['Apparatus Height'],
+                    diveNumber: d['Dive Number'],
+                    scores: []
+                };
+            }
+            diveTypeGroups[key].scores.push(parseFloat(d['Grade Number']));
+        });
+        
+        const averages = Object.values(diveTypeGroups).map(function(group) {
+            const avg = group.scores.reduce(function(sum, score) { return sum + score; }, 0) / group.scores.length;
+            const golfScore = convertToGolfScore(avg);
+            return {
+                apparatusType: group.apparatusType,
+                apparatusHeight: group.apparatusHeight,
+                diveNumber: group.diveNumber,
+                average: avg,
+                golfScore: golfScore
+            };
+        }).sort(function(a, b) { return b.average - a.average; });
+        
+        document.getElementById('averagesBody').innerHTML = averages.map(function(avg) {
+            return '<tr><td>' + (avg.apparatusType || 'N/A') + '</td><td>' + (avg.apparatusHeight || 'N/A') + '</td>' +
+                '<td>' + (avg.diveNumber || 'N/A') + '</td><td>' + avg.average.toFixed(2) + '</td>' +
+                '<td>' + avg.golfScore + '</td></tr>';
+        }).join('');
+    }
+    
+    apparatusTypeFilter.addEventListener('change', updateAverages);
+    apparatusHeightFilter.addEventListener('change', updateAverages);
+    monthFilter.addEventListener('change', updateAverages);
+    updateAverages();
+}
+
+function createScoreDistributionChart(diverData, container) {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.innerHTML = '<div class="chart-title"><span>Score Distribution</span><div class="controls">' +
+        '<select id="distScoreType"><option value="raw">Raw Scores</option><option value="adjusted">Adjusted Scores</option></select>' + '<select id="distApparatusType"><option value="">All Apparatus Types</option></select>' +
+        '<select id="distApparatusHeight"><option value="">All Heights</option></select>' +
+        '<select id="distDiveNumber"><option value="">All Dive Numbers</option></select>' +
+        '<button class="reset-filters-btn" onclick="resetDistributionFilters()"><span class="reset-icon">⟲</span> Reset</button>' +
+        '</div></div><canvas id="distributionChart" width="800" height="300"></canvas>';
+    container.appendChild(card);
+    
+    const apparatusTypes = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Type'] || 'Not Applicable'; }))).sort();
+    const apparatusHeights = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Height'] || 'Not Applicable'; }))).sort();
+    const diveNumbers = Array.from(new Set(diverData.map(function(d) { return d['Dive Number'] || 'Not Applicable'; }))).sort();
+
+    const atSelect = document.getElementById('distApparatusType');
+    const stSelect = document.getElementById('distScoreType');
+    const ahSelect = document.getElementById('distApparatusHeight');
+    const dnSelect = document.getElementById('distDiveNumber');
+
+    apparatusTypes.forEach(function(v) { 
+        const o = document.createElement('option'); 
+        o.value = v; 
+        o.textContent = v; 
+        atSelect.appendChild(o); 
+    });
+    apparatusHeights.forEach(function(v) { 
+        const o = document.createElement('option'); 
+        o.value = v; 
+        o.textContent = v; 
+        ahSelect.appendChild(o); 
+    });
+    diveNumbers.forEach(function(v) { 
+        const o = document.createElement('option'); 
+        o.value = v; 
+        o.textContent = v; 
+        dnSelect.appendChild(o); 
+    });
+
+    let distChart = null;
+
+    function updateDistribution() {
+        const at = atSelect.value;
+        const ah = ahSelect.value;
+        const dn = dnSelect.value;
+        const st = stSelect.value;
+
+        let filtered = diverData.filter(function(d) { return !isNaN(parseFloat(d['Grade Number'])); });
+        if (at) filtered = filtered.filter(function(d) { return (d['Apparatus Type'] || '') === at; });
+        if (ah) filtered = filtered.filter(function(d) { return (d['Apparatus Height'] || '') === ah; });
+        if (dn) filtered = filtered.filter(function(d) { return String(d['Dive Number'] || '') === String(dn); });
+
+        const scores = filtered.map(function(d) { 
+            const rawScore = parseFloat(d['Grade Number']);
+            if (st === 'adjusted') {
+                let multiplier = getMultiplier(d['Apparatus Height'], d['Apparatus Type'], d['Dive Number']);
+                if (!multiplier) multiplier = 1.0;
+                return rawScore * multiplier;
+            }
+            return rawScore;
+        }).filter(function(v) { return !isNaN(v); });
+        
+        if (scores.length === 0) {
+            if (distChart) distChart.destroy();
+            const ctx = document.getElementById('distributionChart').getContext('2d');
+            distChart = new Chart(ctx, { 
+                type: 'bar', 
+                data: { 
+                    labels: ['No Data'], 
+                    datasets: [{ 
+                        label: 'Count', 
+                        data: [0],
+                        backgroundColor: '#cc4e0b'
+                    }] 
+                }, 
+                options: { responsive: true }
+            });
+            return;
+        }
+
+        const min = Math.floor(Math.min.apply(null, scores));
+        const max = Math.ceil(Math.max.apply(null, scores));
+        const bins = [];
+        for (let b = min; b <= max; b++) bins.push(b);
+
+        const counts = bins.map(function(bin) { return scores.filter(function(s) { return Math.round(s) === bin; }).length; });
+        const labels = bins.map(function(bin) { return bin.toString(); });
+
+        if (distChart) distChart.destroy();
+        const ctx = document.getElementById('distributionChart').getContext('2d');
+        distChart = new Chart(ctx, {
+            type: 'bar',
+            data: { 
+                labels: labels, 
+                datasets: [{ 
+                    label: 'Count', 
+                    data: counts,
+                    backgroundColor: '#cc4e0b',
+                    borderColor: '#e86100',
+                    borderWidth: 1
+                }] 
+            },
+            options: { 
+                responsive: true, 
+                scales: { 
+                    y: { 
+                        beginAtZero: true, 
+                        suggestedMax: function(context) { const maxValue = Math.max.apply(null, context.chart.data.datasets[0].data); return maxValue * 1.15; }, title: { display: true, text: 'Count' } 
+                    }, 
+                    x: { 
+                        title: { display: true, text: st === 'adjusted' ? 'Adjusted Score Range' : 'Raw Score Range' } 
+                    } 
+                },
+                plugins: {
+                    tooltip: { enabled: true }
+                }
+            },
+            plugins: [{
+                id: 'barLabels',
+                afterDatasetsDraw: function(chart) {
+                    const ctx = chart.ctx;
+                    chart.data.datasets.forEach(function(dataset, i) {
+                        const meta = chart.getDatasetMeta(i);
+                        meta.data.forEach(function(bar, index) {
+                            const data = dataset.data[index];
+                            if (data > 0) {
+                                ctx.fillStyle = '#333';
+                                ctx.font = 'bold 12px Arial';
+                                ctx.textAlign = 'center';
+                                ctx.textBaseline = 'bottom';
+                                ctx.fillText(data, bar.x, bar.y - 5);
+                            }
+                        });
+                    });
+                }
+            }]
+        });
+    }
+
+    atSelect.addEventListener('change', updateDistribution);
+    stSelect.addEventListener('change', updateDistribution);
+    ahSelect.addEventListener('change', updateDistribution);
+    dnSelect.addEventListener('change', updateDistribution);
+    updateDistribution();
+}
+
+function convertToGolfScore(score) {
+    if (isNaN(score) || score === null) return 'Not Applicable';
+    const rounded = Math.round(score);
+    const mapping = {
+        1: "Double Bogey",
+        2: "Bogey",
+        3: "Par",
+        4: "Birdie",
+        5: "Eagle"
+    };
+    return mapping[rounded] || 'Not Applicable';
+}
+
+function createSampleCSVData() {
+    return 'Name,First Name,Last Name,Apparatus,Apparatus Type,Dive Number,Date,Grade Number,Clip Number\n' +
+        'John Smith,John,Smith,Platform,10M,101,01/15/2023,8.5,1\n' +
+        'John Smith,John,Smith,Platform,10M,102,01/16/2023,7.8,2\n' +
+        'John Smith,John,Smith,Springboard,3M,201,01/17/2023,8.2,3\n' +
+        'Jane Doe,Jane,Doe,Platform,10M,101,01/15/2023,9.1,1\n' +
+        'Jane Doe,Jane,Doe,Platform,10M,103,01/16/2023,8.9,2\n' +
+        'Jane Doe,Jane,Doe,Springboard,1M,301,01/17/2023,7.6,3';
+}
+
+function createSampleExcelData() {
+    const wsData = [
+        ['Name', 'First Name', 'Last Name', 'Apparatus', 'Apparatus Type', 'Dive Number', 'Date', 'Grade Number', 'Clip Number'],
+        ['Emma Brown', 'Emma', 'Brown', 'Platform', '10M', 101, '01/20/2023', 8.8, 1],
+        ['Emma Brown', 'Emma', 'Brown', 'Platform', '10M', 102, '01/21/2023', 9.2, 2],
+        ['Emma Brown', 'Emma', 'Brown', 'Springboard', '3M', 201, '01/22/2023', 8.1, 3]
+    ];
+    const ws = XLSX.utils.aoa_to_sheet(wsData);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Diving Data');
+    return wb;
+}
+
+// ===== NEW COST-BENEFIT ANALYSIS VISUALIZATIONS =====
+
+// Visualization #1: Efficiency Scatter Plot
+function createEfficiencyScatterPlot(diverData, container) {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.innerHTML = '<div class="chart-title"><span>Cost-Benefit Analysis: Execution vs Difficulty</span><div class="controls">' +
+        '<select id="efficiencyScoreType"><option value="raw">Raw Scores</option><option value="adjusted">Adjusted Scores</option></select>' +
+        '<select id="efficiencyApparatusFilter"><option value="">All Apparatus Types</option></select>' +
+        '<select id="efficiencyHeightFilter"><option value="">All Heights</option></select>' +
+        '<button class="reset-filters-btn" onclick="resetEfficiencyFilters()"><span class="reset-icon">⟲</span> Reset</button>' +
+        '</div></div>' +
+        '<canvas id="efficiencyScatterChart" style="max-height: 400px;"></canvas>' +
+        '<div style="margin-top: 15px; padding: 15px; background: #f8f9fa; border-radius: 8px; font-size: 14px;">' +
+        '<strong>How to read this chart:</strong> Each point represents a dive. ' +
+        'The horizontal axis shows difficulty (multiplier), and the vertical axis shows execution score. ' +
+        'Larger/darker points indicate higher adjusted scores (execution × difficulty). ' +
+        '<strong>Sweet spot:</strong> Top-right quadrant shows dives with both high execution and high difficulty.' +
+        '</div>';
+    container.appendChild(card);
+    setupEfficiencyScatterPlot(diverData);
+}
+
+function setupEfficiencyScatterPlot(diverData) {
+    const scoreTypeFilter = document.getElementById('efficiencyScoreType');
+    const apparatusFilter = document.getElementById('efficiencyApparatusFilter');
+    const heightFilter = document.getElementById('efficiencyHeightFilter');
+    
+    // Populate filters
+    const apparatusTypes = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Type']; }))).filter(function(t) { return t; }).sort();
+    apparatusTypes.forEach(function(type) {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        apparatusFilter.appendChild(option);
+    });
+    
+    const heights = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Height']; }))).filter(function(h) { return h; }).sort();
+    heights.forEach(function(height) {
+        const option = document.createElement('option');
+        option.value = height;
+        option.textContent = height;
+        heightFilter.appendChild(option);
+    });
+    
+    let scatterChart = null;
+    
+    function updateScatterPlot() {
+        const scoreType = scoreTypeFilter.value;
+        const selectedApparatus = apparatusFilter.value;
+        const selectedHeight = heightFilter.value;
+        
+        let filteredData = diverData.filter(function(d) {
+            return !isNaN(parseFloat(d['Grade Number'])) && 
+                   d['Apparatus Height'] && 
+                   d['Apparatus Type'] && 
+                   d['Dive Number'];
+        });
+        
+        if (selectedApparatus) {
+            filteredData = filteredData.filter(function(d) { return d['Apparatus Type'] === selectedApparatus; });
+        }
+        if (selectedHeight) {
+            filteredData = filteredData.filter(function(d) { return d['Apparatus Height'] === selectedHeight; });
+        }
+        
+        // Calculate points with multipliers (use 1.0 if multiplier not found)
+        const points = [];
+        filteredData.forEach(function(d) {
+            let multiplier = getMultiplier(d['Apparatus Height'], d['Apparatus Type'], d['Dive Number']);
+            if (!multiplier) {
+                multiplier = 1.0; // Default multiplier for dives without multiplier data
+            }
+            const rawScore = parseFloat(d['Grade Number']);
+            const adjustedScore = rawScore * multiplier;
+            points.push({
+                x: multiplier,
+                y: scoreType === 'adjusted' ? adjustedScore : rawScore,
+                r: Math.sqrt(adjustedScore) * 2, // Size based on adjusted score
+                adjustedScore: adjustedScore,
+                rawScore: rawScore,
+                diveNumber: d['Dive Number'],
+                date: d['Date'] || 'N/A'
+            });
+        });
+        
+        if (points.length === 0) {
+            if (scatterChart) scatterChart.destroy();
+            const ctx = document.getElementById('efficiencyScatterChart').getContext('2d');
+            scatterChart = new Chart(ctx, {
+                type: 'scatter',
+                data: { datasets: [{ label: 'No Data', data: [] }] },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+            return;
+        }
+        
+        // Color scale based on adjusted score
+        const maxAdjusted = Math.max.apply(null, points.map(function(p) { return p.adjustedScore; }));
+        const minAdjusted = Math.min.apply(null, points.map(function(p) { return p.adjustedScore; }));
+        
+        const pointsWithColors = points.map(function(p) {
+            const normalized = (p.adjustedScore - minAdjusted) / (maxAdjusted - minAdjusted);
+            const hue = normalized * 120; // 0 (red) to 120 (green)
+            return {
+                x: p.x,
+                y: p.y,
+                r: p.r,
+                backgroundColor: 'hsla(' + hue + ', 70%, 50%, 0.6)',
+                borderColor: 'hsla(' + hue + ', 70%, 40%, 0.8)',
+                adjustedScore: p.adjustedScore,
+                diveNumber: p.diveNumber,
+                date: p.date
+            };
+        });
+        
+        if (scatterChart) scatterChart.destroy();
+        const ctx = document.getElementById('efficiencyScatterChart').getContext('2d');
+        scatterChart = new Chart(ctx, {
+            type: 'bubble',
+            data: {
+                datasets: [{
+                    label: 'Dives',
+                    data: pointsWithColors,
+                    backgroundColor: pointsWithColors.map(function(p) { return p.backgroundColor; }),
+                    borderColor: pointsWithColors.map(function(p) { return p.borderColor; }),
+                    borderWidth: 2
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Difficulty (Multiplier)', font: { size: 14, weight: 'bold' } },
+                        beginAtZero: true
+                    },
+                    y: {
+                        title: { display: true, text: scoreType === 'adjusted' ? 'Adjusted Score (Grade × Multiplier)' : 'Execution Score (Raw Grade)', font: { size: 14, weight: 'bold' } },
+                        beginAtZero: true,
+                        max: scoreType === 'adjusted' ? undefined : 10
+                    }
+                },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                const point = points[context.dataIndex];
+                                return [
+                                    'Dive: ' + point.diveNumber,
+                                    'Raw Score: ' + point.rawScore.toFixed(2),
+                                    'Difficulty: ' + point.x.toFixed(1),
+                                    'Adjusted Score: ' + point.adjustedScore.toFixed(2),
+                                    'Date: ' + point.date
+                                ];
+                            }
+                        }
+                    },
+                    legend: { display: false }
+                }
+            }
+        });
+    }
+    
+    scoreTypeFilter.addEventListener('change', updateScatterPlot);
+    apparatusFilter.addEventListener('change', updateScatterPlot);
+    heightFilter.addEventListener('change', updateScatterPlot);
+    updateScatterPlot();
+}
+
+// Visualization #2: ROI by Dive Number Bar Chart
+function createROIByDiveNumber(diverData, container) {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.innerHTML = '<div class="chart-title"><span>Return on Investment by Dive Number</span><div class="controls">' +
+        '<select id="roiApparatusFilter"><option value="">All Apparatus Types</option></select>' +
+        '<select id="roiHeightFilter"><option value="">All Heights</option></select>' +
+        '<select id="roiSortFilter">' +
+        '<option value="adjustedScore">Sort by Adjusted Score</option>' +
+        '<option value="efficiency">Sort by Efficiency Ratio</option>' +
+        '<option value="diveNumber">Sort by Dive Number</option>' +
+        '</select>' +
+        '<button class="reset-filters-btn" onclick="resetROIFilters()"><span class="reset-icon">⟲</span> Reset</button>' +
+        '</div></div>' +
+        '<canvas id="roiBarChart" style="max-height: 500px;"></canvas>' +
+        '<div style="margin-top: 15px; padding: 15px; background: #f8f9fa; border-radius: 8px; font-size: 14px;">' +
+        '<strong>How to read this chart:</strong> Each bar group shows a dive number with three bars: ' +
+        '<span style="color: #cc4e0b;">■</span> Average Raw Score (0-10), ' +
+        '<span style="color: #ffc044;">■</span> Difficulty Multiplier, and ' +
+        '<span style="color: #0093d2;">■</span> Average Adjusted Score (raw × multiplier). ' +
+        '<strong>Key insight:</strong> High adjusted scores indicate valuable dives worth practicing.' +
+        '</div>';
+    container.appendChild(card);
+    setupROIByDiveNumber(diverData);
+}
+
+function setupROIByDiveNumber(diverData) {
+    const apparatusFilter = document.getElementById('roiApparatusFilter');
+    const heightFilter = document.getElementById('roiHeightFilter');
+    const sortFilter = document.getElementById('roiSortFilter');
+    
+    // Populate filters
+    const apparatusTypes = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Type']; }))).filter(function(t) { return t; }).sort();
+    apparatusTypes.forEach(function(type) {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        apparatusFilter.appendChild(option);
+    });
+    
+    const heights = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Height']; }))).filter(function(h) { return h; }).sort();
+    heights.forEach(function(height) {
+        const option = document.createElement('option');
+        option.value = height;
+        option.textContent = height;
+        heightFilter.appendChild(option);
+    });
+    
+    let roiChart = null;
+    
+    function updateROIChart() {
+        const selectedApparatus = apparatusFilter.value;
+        const selectedHeight = heightFilter.value;
+        const sortBy = sortFilter.value;
+        
+        let filteredData = diverData.filter(function(d) {
+            return !isNaN(parseFloat(d['Grade Number'])) && 
+                   d['Apparatus Height'] && 
+                   d['Apparatus Type'] && 
+                   d['Dive Number'];
+        });
+        
+        if (selectedApparatus) {
+            filteredData = filteredData.filter(function(d) { return d['Apparatus Type'] === selectedApparatus; });
+        }
+        if (selectedHeight) {
+            filteredData = filteredData.filter(function(d) { return d['Apparatus Height'] === selectedHeight; });
+        }
+        
+        // Group by dive number and calculate averages (use 1.0 if multiplier not found)
+        const diveGroups = {};
+        filteredData.forEach(function(d) {
+            let multiplier = getMultiplier(d['Apparatus Height'], d['Apparatus Type'], d['Dive Number']);
+            if (!multiplier) {
+                multiplier = 1.0; // Default multiplier for dives without multiplier data
+            }
+            const key = d['Dive Number'] + '|' + d['Apparatus Height'] + '|' + d['Apparatus Type'];
+            if (!diveGroups[key]) {
+                diveGroups[key] = {
+                    diveNumber: d['Dive Number'],
+                    apparatusHeight: d['Apparatus Height'],
+                    apparatusType: d['Apparatus Type'],
+                    rawScores: [],
+                    multiplier: multiplier
+                };
+            }
+            diveGroups[key].rawScores.push(parseFloat(d['Grade Number']));
+        });
+        
+        const diveStats = Object.keys(diveGroups).map(function(key) {
+            const group = diveGroups[key];
+            const avgRaw = group.rawScores.reduce(function(sum, score) { return sum + score; }, 0) / group.rawScores.length;
+            const avgAdjusted = avgRaw * group.multiplier;
+            const efficiency = (avgRaw / 10) * group.multiplier;
+            return {
+                label: group.diveNumber + ' (' + group.apparatusHeight + ' ' + group.apparatusType + ')',
+                diveNumber: group.diveNumber,
+                avgRaw: avgRaw,
+                multiplier: group.multiplier,
+                avgAdjusted: avgAdjusted,
+                efficiency: efficiency,
+                count: group.rawScores.length
+            };
+        });
+        
+        // Sort based on selection
+        if (sortBy === 'adjustedScore') {
+            diveStats.sort(function(a, b) { return b.avgAdjusted - a.avgAdjusted; });
+        } else if (sortBy === 'efficiency') {
+            diveStats.sort(function(a, b) { return b.efficiency - a.efficiency; });
+        } else {
+            diveStats.sort(function(a, b) { return a.diveNumber.localeCompare(b.diveNumber); });
+        }
+        
+        // Limit to top 15 for readability
+        const displayStats = diveStats.slice(0, 15);
+        
+        if (displayStats.length === 0) {
+            if (roiChart) roiChart.destroy();
+            const ctx = document.getElementById('roiBarChart').getContext('2d');
+            roiChart = new Chart(ctx, {
+                type: 'bar',
+                data: { datasets: [{ label: 'No Data', data: [] }] },
+                options: { responsive: true, maintainAspectRatio: true }
+            });
+            return;
+        }
+        
+        const labels = displayStats.map(function(stat) { return stat.label; });
+        const avgRawScores = displayStats.map(function(stat) { return stat.avgRaw; });
+        const multipliers = displayStats.map(function(stat) { return stat.multiplier; });
+        const avgAdjustedScores = displayStats.map(function(stat) { return stat.avgAdjusted; });
+        const differences = displayStats.map(function(stat) { return stat.avgAdjusted - stat.avgRaw; });
+        
+        if (roiChart) roiChart.destroy();
+        const ctx = document.getElementById('roiBarChart').getContext('2d');
+        roiChart = new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: labels,
+                datasets: [
+                    {
+                        label: 'Avg Raw Score',
+                        data: avgRawScores,
+                        backgroundColor: '#cc4e0b',
+                        borderColor: '#e86100',
+                        borderWidth: 1
+                    },
+                    {
+                        label: 'Difficulty Multiplier',
+                        data: multipliers,
+                        backgroundColor: '#ffc044',
+                        borderColor: '#e8a800',
+                        borderWidth: 1
+                    },
+                    {
+                        label: 'Avg Adjusted Score',
+                        data: avgAdjustedScores,
+                        backgroundColor: '#0093d2',
+                        borderColor: '#006c9a',
+                        borderWidth: 1
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: true,
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Dive Number (Height Type)', font: { size: 12 } }
+                    },
+                    y: {
+                        title: { display: true, text: 'Score / Multiplier', font: { size: 12 } },
+                        beginAtZero: true
+                    }
+                },
+                plugins: {
+                    tooltip: {
+                        callbacks: {
+                            afterLabel: function(context) {
+                                const index = context.dataIndex;
+                                return 'Attempts: ' + displayStats[index].count;
+                            }
+                        }
+                    },
+                    legend: { display: true, position: 'top' }
+                }
+            },
+            plugins: [{
+                id: 'differenceLabels',
+                afterDatasetsDraw: function(chart) {
+                    const ctx = chart.ctx;
+                    chart.data.labels.forEach(function(label, index) {
+                        // Find the highest bar in this group to position the label above it
+                        let maxY = 0;
+                        let maxYPixel = chart.height;
+                        
+                        chart.data.datasets.forEach(function(dataset, datasetIndex) {
+                            const meta = chart.getDatasetMeta(datasetIndex);
+                            if (meta.data[index]) {
+                                const bar = meta.data[index];
+                                if (bar.y < maxYPixel) {
+                                    maxYPixel = bar.y;
+                                    maxY = Math.max(maxY, dataset.data[index]);
+                                }
+                            }
+                        });
+                        
+                        // Get the x position (center of the bar group)
+                        const meta = chart.getDatasetMeta(0);
+                        if (meta.data[index]) {
+                            const xPos = meta.data[index].x;
+                            const difference = differences[index];
+                            
+                            // Draw the difference value above the bars
+                            ctx.save();
+                            ctx.font = 'bold 11px Arial';
+                            ctx.fillStyle = '#0093d2';
+                            ctx.textAlign = 'center';
+                            ctx.textBaseline = 'bottom';
+                            ctx.fillText('+' + difference.toFixed(2), xPos, maxYPixel - 5);
+                            ctx.restore();
+                        }
+                    });
+                }
+            }]
+        });
+    }
+    
+    apparatusFilter.addEventListener('change', updateROIChart);
+    heightFilter.addEventListener('change', updateROIChart);
+    sortFilter.addEventListener('change', updateROIChart);
+    updateROIChart();
+}
+
+// Visualization #3: Difficulty Cost/Benefit Analysis Table
+function createDifficultySweetSpotTable(diverData, container) {
+    const card = document.createElement('div');
+    card.className = 'chart-card';
+    card.innerHTML = '<div class="chart-title"><span>Difficulty Cost/Benefit Analysis</span><div class="controls">' +
+        '<select id="sweetSpotApparatusFilter"><option value="">All Apparatus Types</option></select>' +
+        '<select id="sweetSpotHeightFilter"><option value="">All Heights</option></select>' +
+        '<select id="sweetSpotMinAttemptsFilter">' +
+        '<option value="1">Min 1 Attempt</option>' +
+        '<option value="2">Min 2 Attempts</option>' +
+        '<option value="3" selected>Min 3 Attempts</option>' +
+        '<option value="5">Min 5 Attempts</option>' +
+        '</select>' +
+        '<button class="reset-filters-btn" onclick="resetSweetSpotFilters()"><span class="reset-icon">⟲</span> Reset</button>' +
+        '</div></div>' +
+        '<div style="margin-bottom: 15px; padding: 15px; background: #e8f4fd; border-left: 4px solid #339af0; border-radius: 5px; font-size: 14px;">' +
+        '<strong>Efficiency Ratio Formula:</strong> (Avg Raw Score ÷ 10) × Difficulty Multiplier<br>' +
+        '<strong>What it means:</strong> Higher efficiency = better execution relative to difficulty. ' +
+        'Scores above 0.70 are excellent; 0.50-0.70 are good; below 0.50 need improvement.' +
+        '</div>' +
+        '<div class="table-container"><table class="data-table" id="sweetSpotTable">' +
+        '<thead><tr>' +
+        '<th>Rank</th><th>Dive Number</th><th>Apparatus</th><th>Attempts</th>' +
+        '<th>Avg Raw Score</th><th>Difficulty</th><th>Avg Adjusted Score</th>' +
+        '<th>Efficiency Ratio</th><th>Assessment</th>' +
+        '</tr></thead>' +
+        '<tbody id="sweetSpotBody"></tbody>' +
+        '</table></div>';
+    container.appendChild(card);
+    setupDifficultySweetSpotTable(diverData);
+}
+
+function setupDifficultySweetSpotTable(diverData) {
+    const apparatusFilter = document.getElementById('sweetSpotApparatusFilter');
+    const heightFilter = document.getElementById('sweetSpotHeightFilter');
+    const minAttemptsFilter = document.getElementById('sweetSpotMinAttemptsFilter');
+    
+    // Populate filters
+    const apparatusTypes = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Type']; }))).filter(function(t) { return t; }).sort();
+    apparatusTypes.forEach(function(type) {
+        const option = document.createElement('option');
+        option.value = type;
+        option.textContent = type;
+        apparatusFilter.appendChild(option);
+    });
+    
+    const heights = Array.from(new Set(diverData.map(function(d) { return d['Apparatus Height']; }))).filter(function(h) { return h; }).sort();
+    heights.forEach(function(height) {
+        const option = document.createElement('option');
+        option.value = height;
+        option.textContent = height;
+        heightFilter.appendChild(option);
+    });
+    
+    function updateSweetSpotTable() {
+        const selectedApparatus = apparatusFilter.value;
+        const selectedHeight = heightFilter.value;
+        const minAttempts = parseInt(minAttemptsFilter.value);
+        
+        let filteredData = diverData.filter(function(d) {
+            return !isNaN(parseFloat(d['Grade Number'])) && 
+                   d['Apparatus Height'] && 
+                   d['Apparatus Type'] && 
+                   d['Dive Number'];
+        });
+        
+        if (selectedApparatus) {
+            filteredData = filteredData.filter(function(d) { return d['Apparatus Type'] === selectedApparatus; });
+        }
+        if (selectedHeight) {
+            filteredData = filteredData.filter(function(d) { return d['Apparatus Height'] === selectedHeight; });
+        }
+        
+        // Group by dive number and calculate statistics (use 1.0 if multiplier not found)
+        const diveGroups = {};
+        filteredData.forEach(function(d) {
+            let multiplier = getMultiplier(d['Apparatus Height'], d['Apparatus Type'], d['Dive Number']);
+            if (!multiplier) {
+                multiplier = 1.0; // Default multiplier for dives without multiplier data
+            }
+            const key = d['Dive Number'] + '|' + d['Apparatus Height'] + '|' + d['Apparatus Type'];
+            if (!diveGroups[key]) {
+                diveGroups[key] = {
+                    diveNumber: d['Dive Number'],
+                    apparatusHeight: d['Apparatus Height'],
+                    apparatusType: d['Apparatus Type'],
+                    rawScores: [],
+                    multiplier: multiplier
+                };
+            }
+            diveGroups[key].rawScores.push(parseFloat(d['Grade Number']));
+        });
+        
+        const diveStats = Object.keys(diveGroups)
+            .map(function(key) {
+                const group = diveGroups[key];
+                if (group.rawScores.length < minAttempts) return null;
+                
+                const avgRaw = group.rawScores.reduce(function(sum, score) { return sum + score; }, 0) / group.rawScores.length;
+                const avgAdjusted = avgRaw * group.multiplier;
+                const efficiency = (avgRaw / 10) * group.multiplier;
+                
+                let assessment = '';
+                if (efficiency >= 0.70) assessment = '<span style="color: #10b981; font-weight: bold;">★ Excellent</span>';
+                else if (efficiency >= 0.50) assessment = '<span style="color: #f59e0b; font-weight: bold;">● Good</span>';
+                else assessment = '<span style="color: #ef4444; font-weight: bold;">⚠ Needs Work</span>';
+                
+                return {
+                    diveNumber: group.diveNumber,
+                    apparatus: group.apparatusHeight + ' ' + group.apparatusType,
+                    attempts: group.rawScores.length,
+                    avgRaw: avgRaw,
+                    multiplier: group.multiplier,
+                    avgAdjusted: avgAdjusted,
+                    efficiency: efficiency,
+                    assessment: assessment
+                };
+            })
+            .filter(function(stat) { return stat !== null; });
+        
+        // Sort by efficiency ratio (highest first)
+        diveStats.sort(function(a, b) { return b.efficiency - a.efficiency; });
+        
+        const tbody = document.getElementById('sweetSpotBody');
+        if (diveStats.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="9" style="text-align: center; padding: 20px;">No dives found with the selected criteria</td></tr>';
+            return;
+        }
+        
+        tbody.innerHTML = diveStats.map(function(stat, index) {
+            return '<tr>' +
+                '<td>' + (index + 1) + '</td>' +
+                '<td><strong>' + stat.diveNumber + '</strong></td>' +
+                '<td>' + stat.apparatus + '</td>' +
+                '<td>' + stat.attempts + '</td>' +
+                '<td>' + stat.avgRaw.toFixed(2) + '</td>' +
+                '<td>' + stat.multiplier.toFixed(1) + '</td>' +
+                '<td><strong>' + stat.avgAdjusted.toFixed(2) + '</strong></td>' +
+                '<td><strong>' + stat.efficiency.toFixed(3) + '</strong></td>' +
+                '<td>' + stat.assessment + '</td>' +
+                '</tr>';
+        }).join('');
+    }
+    
+    apparatusFilter.addEventListener('change', updateSweetSpotTable);
+    heightFilter.addEventListener('change', updateSweetSpotTable);
+    minAttemptsFilter.addEventListener('change', updateSweetSpotTable);
+    updateSweetSpotTable();
+}
+
+// ===== END OF NEW COST-BENEFIT ANALYSIS VISUALIZATIONS =====
+
+// ===== FILTER RESET FUNCTIONALITY =====
+function resetTop10Filters() {
+    const top10DiveType = document.getElementById('top10DiveTypeFilter');
+    const top10DiveNumber = document.getElementById('top10DiveNumberFilter');
+    const top10Month = document.getElementById('top10MonthFilter');
+    
+    if (top10DiveType) { top10DiveType.value = ''; top10DiveType.dispatchEvent(new Event('change')); }
+    if (top10DiveNumber) { top10DiveNumber.value = ''; top10DiveNumber.dispatchEvent(new Event('change')); }
+    if (top10Month) { top10Month.value = ''; top10Month.dispatchEvent(new Event('change')); }
+}
+
+function resetBottom10Filters() {
+    const bottom10DiveType = document.getElementById('bottom10DiveTypeFilter');
+    const bottom10DiveNumber = document.getElementById('bottom10DiveNumberFilter');
+    const bottom10Month = document.getElementById('bottom10MonthFilter');
+    
+    if (bottom10DiveType) { bottom10DiveType.value = ''; bottom10DiveType.dispatchEvent(new Event('change')); }
+    if (bottom10DiveNumber) { bottom10DiveNumber.value = ''; bottom10DiveNumber.dispatchEvent(new Event('change')); }
+    if (bottom10Month) { bottom10Month.value = ''; bottom10Month.dispatchEvent(new Event('change')); }
+}
+
+function resetAveragesFilters() {
+    const avgApparatusType = document.getElementById('avgApparatusTypeFilter');
+    const avgApparatusHeight = document.getElementById('avgApparatusHeightFilter');
+    const avgMonth = document.getElementById('avgMonthFilter');
+    
+    if (avgApparatusType) { avgApparatusType.value = ''; avgApparatusType.dispatchEvent(new Event('change')); }
+    if (avgApparatusHeight) { avgApparatusHeight.value = ''; avgApparatusHeight.dispatchEvent(new Event('change')); }
+    if (avgMonth) { avgMonth.value = ''; avgMonth.dispatchEvent(new Event('change')); }
+}
+
+function resetDistributionFilters() {
+    const distScoreType = document.getElementById('distScoreType');
+    const distApparatusType = document.getElementById('distApparatusType');
+    const distApparatusHeight = document.getElementById('distApparatusHeight');
+    const distDiveNumber = document.getElementById('distDiveNumber');
+    
+    if (distScoreType) { distScoreType.value = 'raw'; distScoreType.dispatchEvent(new Event('change')); }
+    if (distApparatusType) { distApparatusType.value = ''; distApparatusType.dispatchEvent(new Event('change')); }
+    if (distApparatusHeight) { distApparatusHeight.value = ''; distApparatusHeight.dispatchEvent(new Event('change')); }
+    if (distDiveNumber) { distDiveNumber.value = ''; distDiveNumber.dispatchEvent(new Event('change')); }
+}
+
+function resetEfficiencyFilters() {
+    const efficiencyScoreType = document.getElementById('efficiencyScoreType');
+    const efficiencyApparatus = document.getElementById('efficiencyApparatusFilter');
+    const efficiencyHeight = document.getElementById('efficiencyHeightFilter');
+    
+    if (efficiencyScoreType) { efficiencyScoreType.value = 'raw'; efficiencyScoreType.dispatchEvent(new Event('change')); }
+    if (efficiencyApparatus) { efficiencyApparatus.value = ''; efficiencyApparatus.dispatchEvent(new Event('change')); }
+    if (efficiencyHeight) { efficiencyHeight.value = ''; efficiencyHeight.dispatchEvent(new Event('change')); }
+}
+
+function resetROIFilters() {
+    const roiApparatus = document.getElementById('roiApparatusFilter');
+    const roiHeight = document.getElementById('roiHeightFilter');
+    const roiSort = document.getElementById('roiSortFilter');
+    
+    if (roiApparatus) { roiApparatus.value = ''; roiApparatus.dispatchEvent(new Event('change')); }
+    if (roiHeight) { roiHeight.value = ''; roiHeight.dispatchEvent(new Event('change')); }
+    if (roiSort) { roiSort.value = 'adjustedScore'; roiSort.dispatchEvent(new Event('change')); }
+}
+
+function resetSweetSpotFilters() {
+    const sweetApparatus = document.getElementById('sweetSpotApparatusFilter');
+    const sweetHeight = document.getElementById('sweetSpotHeightFilter');
+    const sweetMinAttempts = document.getElementById('sweetSpotMinAttemptsFilter');
+    
+    if (sweetApparatus) { sweetApparatus.value = ''; sweetApparatus.dispatchEvent(new Event('change')); }
+    if (sweetHeight) { sweetHeight.value = ''; sweetHeight.dispatchEvent(new Event('change')); }
+    if (sweetMinAttempts) { sweetMinAttempts.value = '3'; sweetMinAttempts.dispatchEvent(new Event('change')); }
+}
+// ===== END OF FILTER RESET FUNCTIONALITY =====
+
+// ===== TAB NAVIGATION FUNCTIONALITY =====
+function initTabNavigation() {
+    const tabButtons = document.querySelectorAll('.tab-button');
+    const tabContents = document.querySelectorAll('.tab-content');
+    
+    tabButtons.forEach(function(button) {
+        button.addEventListener('click', function() {
+            const targetTab = this.getAttribute('data-tab');
+            
+            // Remove active class from all buttons and contents
+            tabButtons.forEach(function(btn) { btn.classList.remove('active'); });
+            tabContents.forEach(function(content) { content.classList.remove('active'); });
+            
+            // Add active class to clicked button and corresponding content
+            this.classList.add('active');
+            document.getElementById('tab-' + targetTab).classList.add('active');
+        });
+    });
+}
+// ===== END OF TAB NAVIGATION FUNCTIONALITY =====
+
+document.addEventListener('DOMContentLoaded', function() {
+    initUpload();
+    initTabNavigation();
+    showMessage('Application loaded successfully. Upload a file or test with sample data!', 'info');
+});
+</script>
+</body>
+</html>
